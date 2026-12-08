@@ -1,0 +1,16 @@
+# Environment variables & secrets
+.env
+.env.example
+*.env.local
+
+# Python virtual environment & cache
+venv/
+__pycache__/
+*.py[cod]
+
+# Local SQLite database, uploads, logs, and UiPath queue payloads
+database/*.db
+uploads/lost/*
+uploads/found/*
+logs/*.log
+uipath/CampusFindAutomation/queue/*.json

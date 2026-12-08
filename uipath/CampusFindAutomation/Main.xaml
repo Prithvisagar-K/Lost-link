@@ -1,0 +1,119 @@
+<Activity mc:Ignorable="sap sap2010" x:Class="Main"
+ xmlns="http://schemas.microsoft.com/netfx/2009/xaml/activities"
+ xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+ xmlns:njl="clr-namespace:Newtonsoft.Json.Linq;assembly=Newtonsoft.Json"
+ xmlns:s="clr-namespace:System;assembly=System.Private.CoreLib"
+ xmlns:sap="http://schemas.microsoft.com/netfx/2009/xaml/activities/presentation"
+ xmlns:sap2010="http://schemas.microsoft.com/netfx/2010/xaml/activities/presentation"
+ xmlns:scg="clr-namespace:System.Collections.Generic;assembly=System.Private.CoreLib"
+ xmlns:ui="http://schemas.uipath.com/workflow/activities"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <x:Members>
+    <x:Property Name="in_MatchJsonPath" Type="InArgument(x:String)" />
+  </x:Members>
+  <VisualBasic.Settings>
+    <x:Null />
+  </VisualBasic.Settings>
+  <Sequence DisplayName="CampusFind Email Notification Workflow" sap2010:WorkflowViewState.IdRef="Sequence_1">
+    <Sequence.Variables>
+      <Variable x:TypeArguments="x:String" Name="jsonContent" />
+      <Variable x:TypeArguments="njl:JObject" Name="matchData" />
+      <Variable x:TypeArguments="x:String" Name="matchId" />
+      <Variable x:TypeArguments="x:String" Name="ownerEmail" />
+      <Variable x:TypeArguments="x:String" Name="lostItemName" />
+      <Variable x:TypeArguments="x:String" Name="foundItemName" />
+      <Variable x:TypeArguments="x:String" Name="foundLocation" />
+      <Variable x:TypeArguments="x:String" Name="foundDate" />
+      <Variable x:TypeArguments="x:String" Name="finderName" />
+      <Variable x:TypeArguments="x:String" Name="finderMobile" />
+      <Variable x:TypeArguments="x:String" Name="emailSubject" />
+      <Variable x:TypeArguments="x:String" Name="emailBody" />
+      <Variable x:TypeArguments="x:String" Name="smtpHost" />
+      <Variable x:TypeArguments="x:Int32" Name="smtpPort" />
+      <Variable x:TypeArguments="x:String" Name="smtpUser" />
+      <Variable x:TypeArguments="x:String" Name="smtpPassword" />
+      <Variable x:TypeArguments="x:String" Name="smtpFrom" />
+    </Sequence.Variables>
+    <ui:LogMessage DisplayName="Log Workflow Start" Level="Info" Message="[&quot;CampusFind UiPath Email Automation started for: &quot; + in_MatchJsonPath]" />
+    <ui:ReadTextFile File="{x:Null}" Content="[jsonContent]" DisplayName="Read Match JSON Payload" FileName="[in_MatchJsonPath]" />
+    <ui:DeserializeJson x:TypeArguments="njl:JObject" DisplayName="Deserialize Match JSON" JsonObject="[matchData]" JsonString="[jsonContent]" />
+    <Assign DisplayName="Extract Match ID">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[matchId]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[matchData("match_id").ToString()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Extract Owner Email">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[ownerEmail]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[matchData("owner_email").ToString()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Extract Lost Item Name">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[lostItemName]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[matchData("lost_item_name").ToString()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Extract Found Item Name">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[foundItemName]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[matchData("found_item_name").ToString()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Extract Found Location">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[foundLocation]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[matchData("found_location").ToString()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Extract Found Date">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[foundDate]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[matchData("found_date").ToString()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Extract Finder Name">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[finderName]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[matchData("finder_name").ToString()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Extract Finder Mobile">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[finderMobile]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[matchData("finder_mobile").ToString()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Build Email Subject">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[emailSubject]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">["CampusFind Alert: Possible Match Found for '" + lostItemName + "'"]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Build Email Body">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[emailBody]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[matchData("message").ToString()]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Get SMTP Host from Env">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[smtpHost]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[If(String.IsNullOrEmpty(Environment.GetEnvironmentVariable("SMTP_HOST")), "smtp.gmail.com", Environment.GetEnvironmentVariable("SMTP_HOST"))]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Get SMTP Port from Env">
+      <Assign.To><OutArgument x:TypeArguments="x:Int32">[smtpPort]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:Int32">[If(String.IsNullOrEmpty(Environment.GetEnvironmentVariable("SMTP_PORT")), 587, CInt(Environment.GetEnvironmentVariable("SMTP_PORT")))]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Get SMTP User from Env">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[smtpUser]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[Environment.GetEnvironmentVariable("SMTP_USER")]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Get SMTP Password from Env">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[smtpPassword]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[Environment.GetEnvironmentVariable("SMTP_PASSWORD")]</InArgument></Assign.Value>
+    </Assign>
+    <Assign DisplayName="Get SMTP From Email from Env">
+      <Assign.To><OutArgument x:TypeArguments="x:String">[smtpFrom]</OutArgument></Assign.To>
+      <Assign.Value><InArgument x:TypeArguments="x:String">[If(String.IsNullOrEmpty(Environment.GetEnvironmentVariable("SMTP_FROM_EMAIL")), smtpUser, Environment.GetEnvironmentVariable("SMTP_FROM_EMAIL"))]</InArgument></Assign.Value>
+    </Assign>
+    <TryCatch DisplayName="Send Email via SMTP with Error Handling">
+      <TryCatch.Try>
+        <Sequence DisplayName="Send Email and Log Success">
+          <ui:SendMail Bcc="{x:Null}" Cc="{x:Null}" ContinueOnError="{x:Null}" MailMessage="{x:Null}" ReplyTo="{x:Null}" SecurePassword="{x:Null}" TimeoutMS="{x:Null}" Body="[emailBody]" DisplayName="Send SMTP Mail Message" Email="[smtpUser]" EnableSSL="True" From="[smtpFrom]" IsBodyHtml="False" Name="CampusFind" Password="[smtpPassword]" Port="[smtpPort]" SecureConnection="Auto" Server="[smtpHost]" Subject="[emailSubject]" To="[ownerEmail]" />
+          <ui:AppendLine File="{x:Null}" DisplayName="Log Email Success" FileName="..\..\logs\automation.log" Text="[DateTime.Now.ToString(&quot;yyyy-MM-dd HH:mm:ss&quot;) + &quot; [INFO] UiPath SendMail succeeded for Match &quot; + matchId + &quot; to &quot; + ownerEmail]" />
+        </Sequence>
+      </TryCatch.Try>
+      <TryCatch.Catches>
+        <Catch x:TypeArguments="s:Exception" DisplayName="Catch Email Failure">
+          <ActivityAction x:TypeArguments="s:Exception">
+            <ActivityAction.Argument>
+              <DelegateInArgument x:TypeArguments="s:Exception" Name="exception" />
+            </ActivityAction.Argument>
+            <ui:AppendLine File="{x:Null}" DisplayName="Log Email Failure" FileName="..\..\logs\automation.log" Text="[DateTime.Now.ToString(&quot;yyyy-MM-dd HH:mm:ss&quot;) + &quot; [ERROR] UiPath SendMail failed for Match &quot; + matchId + &quot;: &quot; + exception.Message]" />
+          </ActivityAction>
+        </Catch>
+      </TryCatch.Catches>
+    </TryCatch>
+  </Sequence>
+</Activity>
