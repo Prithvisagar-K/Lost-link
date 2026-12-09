@@ -10,6 +10,9 @@ from pathlib import Path
 from typing import Any, List, Optional, Tuple
 
 import gradio as gr
+import uvicorn
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
 from PIL import Image
 
 from config import (
@@ -22,15 +25,17 @@ from config import (
 from database import (
     add_found_item,
     add_lost_item,
+    delete_match_and_items,
     get_all_matches,
     get_dashboard_stats,
     get_recent_found_items,
     get_recent_lost_items,
     init_db,
+    reject_match_and_keep_items,
     update_match_status,
 )
 from matching import find_matches_for_found_item
-from uipath_integration import trigger_uipath_workflow
+from uipath_integration import trigger_uipath_workflow, verify_decision_token
 
 # Ensure SQLite tables exist on startup
 init_db()
@@ -131,6 +136,7 @@ def submit_lost_item(
 def submit_found_item(
     finder_name: str,
     finder_mobile: str,
+    finder_email: str,
     item_name: str,
     category: str,
     description: str,
@@ -160,6 +166,7 @@ def submit_found_item(
         found_location=found_location,
         found_date=found_date or str(date.today()),
         image_path=saved_img,
+        finder_email=finder_email,
     )
 
     matches = find_matches_for_found_item(item_id)
@@ -298,6 +305,7 @@ def build_app() -> gr.Blocks:
                     with gr.Column():
                         f_name = gr.Textbox(label="Finder's Name *", placeholder="e.g. Priya Verma")
                         f_mobile = gr.Textbox(label="Finder's Mobile Number *", placeholder="e.g. +919876543210")
+                        f_email = gr.Textbox(label="Finder's Email (for owner reply)", placeholder="e.g. priya@college.edu")
                         f_item = gr.Textbox(label="Item Name *", placeholder="e.g. Black Analog Watch")
                         f_cat = gr.Dropdown(label="Item Category *", choices=ITEM_CATEGORIES, value=ITEM_CATEGORIES[1])
                         f_desc = gr.Textbox(label="Item Description *", lines=3, placeholder="Colour, brand, condition...")
@@ -311,7 +319,7 @@ def build_app() -> gr.Blocks:
 
                 f_submit.click(
                     fn=submit_found_item,
-                    inputs=[f_name, f_mobile, f_item, f_cat, f_desc, f_loc, f_date, f_img],
+                    inputs=[f_name, f_mobile, f_email, f_item, f_cat, f_desc, f_loc, f_date, f_img],
                     outputs=[f_status],
                 )
 
@@ -341,6 +349,49 @@ def build_app() -> gr.Blocks:
     return demo
 
 
+def create_fastapi_app() -> FastAPI:
+    """Mount Gradio onto FastAPI and expose /match-response for email Yes/No actions."""
+    api = FastAPI(title="CampusFind")
+
+    @api.get("/match-response", response_class=HTMLResponse)
+    def match_response(match_id: str = "", decision: str = "", token: str = "") -> str:
+        if not match_id or decision not in ("yes", "no") or not verify_decision_token(match_id, token):
+            return (
+                "<html><body style='font-family:sans-serif;padding:40px;'>"
+                "<h2>Invalid or Expired Link</h2>"
+                "<p>This CampusFind confirmation link is invalid.</p>"
+                "</body></html>"
+            )
+        if decision == "yes":
+            deleted = delete_match_and_items(match_id)
+            if deleted:
+                return (
+                    "<html><body style='font-family:sans-serif;padding:40px;'>"
+                    "<h2 style='color:#16a34a;'>Ownership Confirmed!</h2>"
+                    "<p>Both your lost item request and the found item posting have been deleted from CampusFind.</p>"
+                    "<p><a href='/'>Return to CampusFind</a></p>"
+                    "</body></html>"
+                )
+            return (
+                "<html><body style='font-family:sans-serif;padding:40px;'>"
+                "<h2>Already Processed</h2>"
+                "<p>This match was already confirmed or removed.</p>"
+                "<p><a href='/'>Return to CampusFind</a></p>"
+                "</body></html>"
+            )
+        reject_match_and_keep_items(match_id)
+        return (
+            "<html><body style='font-family:sans-serif;padding:40px;'>"
+            "<h2 style='color:#dc2626;'>Match Dismissed</h2>"
+            "<p>Thank you for letting us know. Both listings remain active for future matches.</p>"
+            "<p><a href='/'>Return to CampusFind</a></p>"
+            "</body></html>"
+        )
+
+    demo = build_app()
+    return gr.mount_gradio_app(api, demo, path="/")
+
+
 if __name__ == "__main__":
-    app = build_app()
-    app.launch(server_name=GRADIO_SERVER_NAME, server_port=GRADIO_SERVER_PORT)
+    fastapi_app = create_fastapi_app()
+    uvicorn.run(fastapi_app, host=GRADIO_SERVER_NAME, port=GRADIO_SERVER_PORT)

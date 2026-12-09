@@ -76,10 +76,12 @@ def init_db() -> None:
             """
         )
 
-        # Ensure finder_mobile column exists on older databases
+        # Ensure finder_mobile and finder_email columns exist on older databases
         cols = [r[1] for r in cursor.execute("PRAGMA table_info(Found_Items)").fetchall()]
         if "finder_mobile" not in cols:
             cursor.execute("ALTER TABLE Found_Items ADD COLUMN finder_mobile TEXT DEFAULT '';")
+        if "finder_email" not in cols:
+            cursor.execute("ALTER TABLE Found_Items ADD COLUMN finder_email TEXT DEFAULT '';")
 
         cursor.execute(
             """
@@ -201,6 +203,7 @@ def add_found_item(
     found_location: str,
     found_date: str,
     image_path: Optional[str],
+    finder_email: str = "",
 ) -> str:
     """Insert a new found item report and return its unique item_id."""
     item_id = _generate_id("FOUND")
@@ -211,14 +214,15 @@ def add_found_item(
         conn.execute(
             """
             INSERT INTO Found_Items (
-                item_id, finder_name, finder_mobile, item_name, category, description,
+                item_id, finder_name, finder_mobile, finder_email, item_name, category, description,
                 found_location, found_date, image_path, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active', ?)
             """,
             (
                 item_id,
                 finder_name.strip(),
                 finder_mobile.strip(),
+                finder_email.strip(),
                 item_name.strip(),
                 category.strip(),
                 description.strip(),
@@ -265,7 +269,7 @@ def get_found_item_by_id(item_id: str) -> Optional[Dict[str, Any]]:
 
 
 def get_recent_lost_items(limit: int = 10) -> List[Dict[str, Any]]:
-    """Return recent lost items (without exposing mobile numbers)."""
+    """Return recent active lost items (without exposing mobile numbers)."""
     conn = get_connection()
     try:
         rows = conn.execute(
@@ -274,6 +278,7 @@ def get_recent_lost_items(limit: int = 10) -> List[Dict[str, Any]]:
                    l.location, l.lost_date, l.status, l.created_at
             FROM Lost_Items l
             JOIN Users u ON l.user_id = u.user_id
+            WHERE l.status = 'Active'
             ORDER BY l.created_at DESC
             LIMIT ?
             """,
@@ -285,7 +290,7 @@ def get_recent_lost_items(limit: int = 10) -> List[Dict[str, Any]]:
 
 
 def get_recent_found_items(limit: int = 10) -> List[Dict[str, Any]]:
-    """Return recent found items."""
+    """Return recent active found items."""
     conn = get_connection()
     try:
         rows = conn.execute(
@@ -293,6 +298,7 @@ def get_recent_found_items(limit: int = 10) -> List[Dict[str, Any]]:
             SELECT item_id, finder_name, item_name, category,
                    found_location, found_date, status, created_at
             FROM Found_Items
+            WHERE status IN ('Active', 'Available')
             ORDER BY created_at DESC
             LIMIT ?
             """,
@@ -445,12 +451,100 @@ def record_notification(
         conn.close()
 
 
-def get_dashboard_stats() -> Dict[str, int]:
-    """Return aggregate counts for the Home/Dashboard."""
+def delete_match_and_items(match_id: str) -> bool:
+    """Delete the lost item request, found item posting, and related match/notifications."""
     conn = get_connection()
     try:
-        lost_count = conn.execute("SELECT COUNT(*) FROM Lost_Items").fetchone()[0]
-        found_count = conn.execute("SELECT COUNT(*) FROM Found_Items").fetchone()[0]
+        row = conn.execute(
+            "SELECT lost_item_id, found_item_id FROM Matches WHERE match_id = ?",
+            (match_id,),
+        ).fetchone()
+        if not row:
+            return False
+        lost_id = row["lost_item_id"]
+        found_id = row["found_item_id"]
+
+        related_matches = [
+            r[0]
+            for r in conn.execute(
+                "SELECT match_id FROM Matches WHERE lost_item_id = ? OR found_item_id = ?",
+                (lost_id, found_id),
+            ).fetchall()
+        ]
+        for mid in related_matches:
+            conn.execute("DELETE FROM Notifications WHERE match_id = ?", (mid,))
+        conn.execute(
+            "DELETE FROM Matches WHERE lost_item_id = ? OR found_item_id = ?",
+            (lost_id, found_id),
+        )
+        conn.execute("DELETE FROM Lost_Items WHERE item_id = ?", (lost_id,))
+        conn.execute("DELETE FROM Found_Items WHERE item_id = ?", (found_id,))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def reject_match_and_keep_items(match_id: str) -> bool:
+    """Mark match as Rejected and ensure both lost and found items remain Active."""
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT lost_item_id, found_item_id FROM Matches WHERE match_id = ?",
+            (match_id,),
+        ).fetchone()
+        if not row:
+            return False
+        conn.execute(
+            "UPDATE Matches SET match_status = 'Rejected' WHERE match_id = ?",
+            (match_id,),
+        )
+        conn.execute(
+            "UPDATE Lost_Items SET status = 'Active' WHERE item_id = ?",
+            (row["lost_item_id"],),
+        )
+        conn.execute(
+            "UPDATE Found_Items SET status = 'Active' WHERE item_id = ?",
+            (row["found_item_id"],),
+        )
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
+def mark_match_items_resolved(match_id: str) -> None:
+    """Mark the lost item, found item, and match as resolved once the owner is emailed."""
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            "SELECT lost_item_id, found_item_id FROM Matches WHERE match_id = ?",
+            (match_id,),
+        ).fetchone()
+        if row:
+            conn.execute(
+                "UPDATE Lost_Items SET status = 'Resolved' WHERE item_id = ?",
+                (row["lost_item_id"],),
+            )
+            conn.execute(
+                "UPDATE Found_Items SET status = 'Resolved' WHERE item_id = ?",
+                (row["found_item_id"],),
+            )
+            conn.execute(
+                "UPDATE Matches SET match_status = 'Notified' WHERE match_id = ?",
+                (match_id,),
+            )
+            conn.commit()
+    finally:
+        conn.close()
+
+
+def get_dashboard_stats() -> Dict[str, int]:
+    """Return aggregate counts for active listings on the Home/Dashboard."""
+    conn = get_connection()
+    try:
+        lost_count = conn.execute("SELECT COUNT(*) FROM Lost_Items WHERE status = 'Active'").fetchone()[0]
+        found_count = conn.execute("SELECT COUNT(*) FROM Found_Items WHERE status IN ('Active', 'Available')").fetchone()[0]
         match_count = conn.execute("SELECT COUNT(*) FROM Matches").fetchone()[0]
         return {
             "total_lost": lost_count,

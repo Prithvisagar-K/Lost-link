@@ -213,6 +213,7 @@ def find_matches_for_found_item(
                     "found_date": found_item.get("found_date", ""),
                     "finder_name": found_item.get("finder_name", "Unknown"),
                     "finder_mobile": found_item.get("finder_mobile", "N/A"),
+                    "finder_email": found_item.get("finder_email", ""),
                 }
             )
 

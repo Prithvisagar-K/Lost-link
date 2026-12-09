@@ -31,6 +31,8 @@ def send_email_notification(
     recipient_email: str,
     subject: str,
     body: str,
+    html_body: str = "",
+    reply_to: str = "",
 ) -> Tuple[bool, str]:
     """
     Send an email notification using SMTP and record the result in SQLite.
@@ -62,7 +64,11 @@ def send_email_notification(
         msg["Subject"] = subject
         msg["From"] = SMTP_FROM_EMAIL or SMTP_USER
         msg["To"] = recipient_email
+        if reply_to and "@" in reply_to:
+            msg["Reply-To"] = reply_to
         msg.set_content(body)
+        if html_body:
+            msg.add_alternative(html_body, subtype="html")
 
         with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=20) as server:
             server.starttls()

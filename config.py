@@ -51,6 +51,7 @@ METADATA_WEIGHT = float(os.getenv("METADATA_WEIGHT", "0.20"))
 # Gradio Server Configuration
 GRADIO_SERVER_NAME = os.getenv("GRADIO_SERVER_NAME", "127.0.0.1")
 GRADIO_SERVER_PORT = int(os.getenv("GRADIO_SERVER_PORT", "7860"))
+APP_URL = os.getenv("APP_URL", f"http://{GRADIO_SERVER_NAME}:{GRADIO_SERVER_PORT}")
 
 # Item Categories
 ITEM_CATEGORIES = [
