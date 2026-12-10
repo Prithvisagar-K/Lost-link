@@ -26,6 +26,7 @@ from database import (
     add_found_item,
     add_lost_item,
     delete_match_and_items,
+    find_active_duplicate_lost_item,
     get_all_matches,
     get_dashboard_stats,
     get_recent_found_items,
@@ -113,6 +114,13 @@ def submit_lost_item(
     digits = "".join(c for c in mobile_number if c.isdigit() or c == "+")
     if len(digits) < 10:
         return "Error: Please enter a valid mobile number (at least 10 digits, e.g. +919876543210)."
+
+    existing_id = find_active_duplicate_lost_item(digits, item_name)
+    if existing_id:
+        return (
+            f"Duplicate Report Blocked: You already have an active missing report for "
+            f"**{item_name.strip()}** (ID: **{existing_id}**). Only one active report per item is allowed at a time."
+        )
 
     try:
         saved_img = _save_uploaded_image(image_path, LOST_UPLOADS_DIR, "lost")

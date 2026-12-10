@@ -151,6 +151,26 @@ def get_or_create_user(name: str, mobile_number: str, email: str = "") -> str:
         conn.close()
 
 
+def find_active_duplicate_lost_item(mobile_number: str, item_name: str) -> Optional[str]:
+    """Return existing active lost item_id if the same user already reported this item."""
+    conn = get_connection()
+    try:
+        row = conn.execute(
+            """
+            SELECT l.item_id
+            FROM Lost_Items l
+            JOIN Users u ON l.user_id = u.user_id
+            WHERE u.mobile_number = ? AND LOWER(TRIM(l.item_name)) = LOWER(TRIM(?))
+              AND l.status = 'Active'
+            LIMIT 1
+            """,
+            (mobile_number.strip(), item_name.strip()),
+        ).fetchone()
+        return row["item_id"] if row else None
+    finally:
+        conn.close()
+
+
 def add_lost_item(
     student_name: str,
     mobile_number: str,
